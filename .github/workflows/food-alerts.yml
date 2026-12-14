@@ -1,4 +1,4 @@
-name: Food alerts
+name: Food Safety Alerts
 
 on:
   schedule:
@@ -16,26 +16,53 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch food alerts
+      - name: Fetch food safety alerts
         run: |
-          cat > /tmp/fetch-alerts.mjs <<'EOF'
-          const url = 'https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3';
-          const response = await fetch(url);
-          if (!response.ok) throw new Error(`RSS fetch failed: ${response.status}`);
-          const xml = await response.text();
-          const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map(match => {
-            const block = match[1];
-            const get = tag => (block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'))?.[1] || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]*>/g, '').trim();
-            return { title: get('title'), link: get('link'), date: get('pubDate') };
-          }).filter(item => /\bFSSAI\b|food safety|food standards|adulterat|food label|packaged food|food product.*(ban|recall|warning)/i.test(item.title)).slice(0, 20);
-          await import('node:fs/promises').then(fs => fs.writeFile('alerts.json', JSON.stringify({ updatedAt: new Date().toISOString(), items }, null, 2)));
-          console.log(`Saved ${items.length} alerts`);
-          EOF
-          node /tmp/fetch-alerts.mjs
+          cat > /tmp/fetch.mjs <<'NODE'
+          import fs from 'node:fs/promises';
+          const feeds = [
+            ['PIB India','https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3','India'],
+            ['US FDA','https://www.fda.gov/AboutFDA/ContactFDA/StayInformed/RSSFeeds/FoodSafety/rss.xml','International'],
+            ['USDA FSIS','https://www.fsis.usda.gov/fsis-content/rss/recalls.xml','International']
+          ];
+          const relevant = /food safety|food standards|food recall|recall|adulterat|contaminat|foodborne|unsafe food/i;
+          const clean = s => s.replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+          const items = [];
+          for (const [source,url,region] of feeds) {
+            try {
+              const r = await fetch(url);
+              if (!r.ok) throw Error(r.status);
+              const xml = await r.text();
+              for (const [,b] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+                const tag = n => clean(b.match(new RegExp('<'+n+'[^>]*>([\\s\\S]*?)</'+n+'>','i'))?.[1] || '');
+                const title=tag('title'),link=tag('link'),date=tag('pubDate');
+                const t=Date.parse(date);
+                if(title && link && relevant.test(title) && t>Date.now()-45*86400000 && t<=Date.now()+86400000)
+                  items.push({title,link,date,source,region});
+              }
+              console.log(source+': OK');
+            } catch(e) { console.log(source+': unavailable'); }
+          }
+          const seen = new Set();
+          const unique = items.filter(x => {
+            const k=x.link.split('#')[0].replace(/\/$/,'').toLowerCase();
+            if(seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          }).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,50);
+
+          await fs.writeFile('alerts.json',JSON.stringify({
+            updatedAt:new Date().toISOString(),
+            items:unique,
+            sourceLinks:feeds.map(([name,url,region])=>({name,url,region}))
+          },null,2));
+          console.log('Saved '+unique.length+' alerts');
+          NODE
+          node /tmp/fetch.mjs
       - name: Commit alerts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add alerts.json
-          git diff --cached --quiet || git commit -m "Update food alerts"
+          git diff --cached --quiet || git commit -m "Update food safety alerts"
           git push
