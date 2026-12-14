@@ -1,4 +1,21 @@
 {
-  "updatedAt": "2026-12-14T09:05:45.539Z",
-  "items": []
+  "updatedAt": "2026-12-14T09:23:50.827Z",
+  "items": [],
+  "sourceLinks": [
+    {
+      "name": "PIB India",
+      "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+      "region": "India"
+    },
+    {
+      "name": "US FDA",
+      "url": "https://www.fda.gov/AboutFDA/ContactFDA/StayInformed/RSSFeeds/FoodSafety/rss.xml",
+      "region": "International"
+    },
+    {
+      "name": "USDA FSIS",
+      "url": "https://www.fsis.usda.gov/fsis-content/rss/recalls.xml",
+      "region": "International"
+    }
+  ]
 }
